@@ -26,21 +26,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 下载部署 Zig 编译环境
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential wget xz-utils
-          
-          # 从 Zig 官方下载稳定版，无第三方依赖
-          wget -L --tries=3 -O /tmp/zig.tar.xz \
-            "https://ziglang.org/download/${ZIG_VERSION}/zig-${ZIG_ARCH}-${ZIG_VERSION}.tar.xz"
-          
-          sudo mkdir -p /opt/zig
-          sudo tar -xJf /tmp/zig.tar.xz --strip-components=1 -C /opt/zig
-          echo "/opt/zig" >> "$GITHUB_PATH"
-          
-          # 验证安装
-          zig version
+      - name: 安装 Zig
+        uses: mlugg/setup-zig@v1
+        with:
+          version: 0.13.0
 
       - name: 编译 armv7-hf-neon 核心（glibc 2.24 适配Sx05RE）
         run: |
