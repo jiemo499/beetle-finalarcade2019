@@ -16,9 +16,6 @@ permissions:
 jobs:
   build-armv7:
     runs-on: ubuntu-24.04
-    env:
-      ZIG_VERSION: 0.13.0
-      ZIG_ARCH: x86_64-linux
 
     steps:
       - name: 拉取源码
@@ -26,10 +23,27 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 安装 Zig
-        uses: mlugg/setup-zig@v1
-        with:
-          version: 0.13.0
+      - name: 下载部署 Zig 编译环境
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential wget xz-utils
+          
+          # 正确命名格式 + GitHub官方源，稳定可靠
+          ZIG_VERSION="0.13.0"
+          ZIG_TARBALL="zig-linux-x86_64-${ZIG_VERSION}.tar.xz"
+          ZIG_URL="https://github.com/ziglang/zig/releases/download/${ZIG_VERSION}/${ZIG_TARBALL}"
+          
+          wget -L --tries=3 --connect-timeout=30 -O /tmp/zig.tar.xz "$ZIG_URL"
+          
+          # 校验文件格式，避免下载到错误内容
+          file /tmp/zig.tar.xz
+          
+          sudo mkdir -p /opt/zig
+          sudo tar -xJf /tmp/zig.tar.xz --strip-components=1 -C /opt/zig
+          echo "/opt/zig" >> "$GITHUB_PATH"
+          
+          # 验证安装
+          zig version
 
       - name: 编译 armv7-hf-neon 核心（glibc 2.24 适配Sx05RE）
         run: |
