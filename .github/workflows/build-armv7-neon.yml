@@ -16,57 +16,37 @@ permissions:
 jobs:
   build-armv7:
     runs-on: ubuntu-24.04
-    env:
-      TOOLCHAIN_URL: https://releases.linaro.org/components/toolchain/binaries/latest-7/arm-linux-gnueabihf/gcc-linaro-7.5.0-2019.12-x86_64_arm-linux-gnueabihf.tar.xz
-      TOOLCHAIN_DIR: /opt/linaro-armhf
-      TOOLCHAIN_FILE: /tmp/linaro-armhf.tar.xz
-
     steps:
       - name: 拉取源码
         uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: 下载并部署 Linaro ARM 交叉工具链
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential git wget xz-utils
-          
-          # 跟随重定向下载，保存到本地文件，增加重试应对网络波动
-          wget -L --connect-timeout=30 --tries=3 -O "$TOOLCHAIN_FILE" "$TOOLCHAIN_URL"
-          
-          # 校验文件格式，避免下载到错误内容
-          file "$TOOLCHAIN_FILE"
-          
-          # 解压到目标目录
-          sudo mkdir -p "$TOOLCHAIN_DIR"
-          sudo tar -xJf "$TOOLCHAIN_FILE" --strip-components=1 -C "$TOOLCHAIN_DIR"
-          
-          # 将工具链加入系统PATH
-          echo "$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
+      - name: 安装 Zig 编译环境
+        uses: ziglang/setup-zig@v1
+        with:
+          zig-version: 0.13.0 # 稳定版，兼容性最佳
 
-      - name: 编译 armv7-hf-neon 核心（适配旧系统）
+      - name: 编译 armv7-hf-neon 核心（glibc 2.24 兼容旧系统）
         run: |
           make clean -f makefile.libretro
           
           make -j$(nproc) -f makefile.libretro \
             platform=unix \
-            CC=arm-linux-gnueabihf-gcc \
-            CXX=arm-linux-gnueabihf-g++ \
-            AR=arm-linux-gnueabihf-ar \
-            STRIP=arm-linux-gnueabihf-strip \
-            EXTRA_CFLAGS="-march=armv7-a -mtune=cortex-a9 -mfloat-abi=hard -mfpu=neon -O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
-            EXTRA_CXXFLAGS="-march=armv7-a -mtune=cortex-a9 -mfloat-abi=hard -mfpu=neon -O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
-            EXTRA_LDFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon"
+            CC="zig cc -target arm-linux-gnueabihf -mcpu=cortex_a9+neon -mfloat-abi=hard --glibc 2.24" \
+            CXX="zig c++ -target arm-linux-gnueabihf -mcpu=cortex_a9+neon -mfloat-abi=hard --glibc 2.24" \
+            AR="zig ar" \
+            STRIP="zig strip" \
+            EXTRA_CFLAGS="-O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
+            EXTRA_CXXFLAGS="-O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
+            EXTRA_LDFLAGS="-mfloat-abi=hard"
 
-      - name: 裁剪核心体积并校验
+      - name: 校验产物兼容性
         run: |
-          arm-linux-gnueabihf-strip fb_alpha_libretro.so
-          
           echo "=== 架构信息 ==="
           file fb_alpha_libretro.so
-          echo "=== GLIBC 依赖版本 ==="
-          arm-linux-gnueabihf-readelf -V fb_alpha_libretro.so | grep GLIBC | sort -u
+          echo "=== GLIBC 依赖最高版本 ==="
+          zig readelf -V fb_alpha_libretro.so | grep GLIBC | sort -u
           
           cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon-sx05re.so
 
