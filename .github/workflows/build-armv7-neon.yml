@@ -50,9 +50,9 @@ jobs:
             EXTRA_CFLAGS="-target arm-linux-gnueabihf -mcpu=cortex_a9+neon -mfloat-abi=hard --glibc 2.24 -O2 -ffast-math -fPIC -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -Wl,--hash-style=gnu" \
             EXTRA_CXXFLAGS="-target arm-linux-gnueabihf -mcpu=cortex_a9+neon -mfloat-abi=hard --glibc 2.24 -O2 -ffast-math -fPIC -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -Wl,--hash-style=gnu" \
             EXTRA_LDFLAGS="-target arm-linux-gnueabihf -mfloat-abi=hard --glibc 2.24"
-      - name: 裁剪体积并校验兼容性
-        run: |
-          zig strip fb_alpha_libretro.so
+      # - name: 裁剪体积并校验兼容性
+        # run: |
+         # zig strip fb_alpha_libretro.so
           
           echo "=== 架构信息 ==="
           file fb_alpha_libretro.so
