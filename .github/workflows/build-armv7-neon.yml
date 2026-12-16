@@ -1,0 +1,65 @@
+name: FB Alpha 2019 libretro 编译 (armv7-hf-neon)
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/**'
+      - 'src/**'
+      - 'makefile.libretro'
+      - 'makefile.libretro_common'
+  workflow_dispatch: # 支持手动触发
+
+permissions:
+  contents: write
+
+jobs:
+  build-armv7:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取完整源码
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: 安装 ARM 交叉编译工具链
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git
+          # 安装 armhf 交叉编译器
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+          # 安装 armhf 架构依赖库，避免链接错误
+          sudo apt-get install -y zlib1g-dev:armhf
+
+      - name: 编译 armv7-hf-neon 核心
+        run: |
+          make clean -f makefile.libretro
+          make -j$(nproc) -f makefile.libretro \
+            CC=arm-linux-gnueabihf-gcc \
+            CXX=arm-linux-gnueabihf-g++ \
+            AR=arm-linux-gnueabihf-ar \
+            STRIP=arm-linux-gnueabihf-strip \
+            CFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
+            CXXFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
+            LDFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon"
+
+      - name: 整理编译产物
+        run: |
+          # 查看输出文件，默认产物名为 fb_alpha_libretro.so
+          ls -lh *.so
+          # 复制一份带架构标识的版本，方便区分
+          cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon.so
+
+      - name: 上传编译产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: fbalpha2019-armv7hf-neon
+          path: |
+            fb_alpha_libretro.so
+            fb_alpha_libretro.armv7hf-neon.so
+
+      - name: 打标签自动发布 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: fb_alpha_libretro.armv7hf-neon.so
