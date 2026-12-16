@@ -8,7 +8,7 @@ on:
       - 'src/**'
       - 'makefile.libretro'
       - 'makefile.libretro_common'
-  workflow_dispatch: # 支持手动触发
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,46 +17,51 @@ jobs:
   build-armv7:
     runs-on: ubuntu-latest
     steps:
-      - name: 拉取完整源码
-        uses: actions/checkout@v4
+      - name: 拉取源码
+        uses: actions/checkout@v5 # 升级到v5，消除Node20警告
         with:
           submodules: recursive
 
-      - name: 安装 ARM 交叉编译工具链
+      - name: 启用ARM多架构 + 安装交叉编译工具链
         run: |
+          sudo dpkg --add-architecture armhf
           sudo apt-get update
           sudo apt-get install -y build-essential git
-          # 安装 armhf 交叉编译器
+          # ARMv7 硬浮点交叉编译器
           sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
-          # 安装 armhf 架构依赖库，避免链接错误
+          # ARM架构依赖库
           sudo apt-get install -y zlib1g-dev:armhf
 
       - name: 编译 armv7-hf-neon 核心
         run: |
+          # 必须指定libretro构建文件做清理
           make clean -f makefile.libretro
+          
+          # 用EXTRA_CFLAGS追加优化参数，不覆盖原生CFLAGS，避免丢失编译定义
           make -j$(nproc) -f makefile.libretro \
+            platform=unix \
             CC=arm-linux-gnueabihf-gcc \
             CXX=arm-linux-gnueabihf-g++ \
             AR=arm-linux-gnueabihf-ar \
             STRIP=arm-linux-gnueabihf-strip \
-            CFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
-            CXXFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
-            LDFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon"
+            EXTRA_CFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
+            EXTRA_CXXFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
+            EXTRA_LDFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon"
 
-      - name: 整理编译产物
+      - name: 整理产物
         run: |
-          # 查看输出文件，默认产物名为 fb_alpha_libretro.so
+          # 列出所有so文件确认产物名
           ls -lh *.so
-          # 复制一份带架构标识的版本，方便区分
-          cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon.so
+          # 复制带架构标识的版本，默认产物为 fb_alpha_libretro.so
+          if [ -f fb_alpha_libretro.so ]; then
+            cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon.so
+          fi
 
       - name: 上传编译产物
         uses: actions/upload-artifact@v4
         with:
           name: fbalpha2019-armv7hf-neon
-          path: |
-            fb_alpha_libretro.so
-            fb_alpha_libretro.armv7hf-neon.so
+          path: "*.so"
 
       - name: 打标签自动发布 Release
         if: startsWith(github.ref, 'refs/tags/')
