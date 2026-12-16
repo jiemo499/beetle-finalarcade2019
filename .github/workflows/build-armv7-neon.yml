@@ -1,4 +1,4 @@
-name: FB Alpha 2019 libretro 编译 (armv7-hf-neon)
+name: FB Alpha 2019 libretro 编译 (armv7-hf-neon 适配Sx05RE)
 
 on:
   push:
@@ -16,49 +16,67 @@ permissions:
 jobs:
   build-armv7:
     runs-on: ubuntu-24.04
+    env:
+      # 旧版Linaro工具链，glibc 2.27，完美兼容Sx05RE/LibreELEC 8.x
+      TOOLCHAIN_URL: https://releases.linaro.org/components/toolchain/binaries/latest-7/arm-linux-gnueabihf/gcc-linaro-7.5.0-2019.12-x86_64_arm-linux-gnueabihf.tar.xz
+      TOOLCHAIN_DIR: /opt/arm-linux-gnueabihf-linaro7
+
     steps:
       - name: 拉取源码
         uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: 安装 ARM 交叉编译工具链
+      - name: 下载并部署Linaro ARM交叉工具链
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git
-          # 仅安装交叉编译器，不添加多架构、不安装ARM系统库
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+          sudo apt-get install -y build-essential git xz-utils
+          
+          # 下载工具链并解压
+          sudo mkdir -p $TOOLCHAIN_DIR
+          wget -qO- $TOOLCHAIN_URL | sudo tar -xJ --strip-components=1 -C $TOOLCHAIN_DIR
+          
+          # 添加到环境变量
+          echo "$TOOLCHAIN_DIR/bin" >> $GITHUB_PATH
 
-      - name: 编译 armv7-hf-neon 核心
+      - name: 编译 armv7-hf-neon 核心（适配旧系统）
         run: |
           make clean -f makefile.libretro
           
-          # 用EXTRA_*追加优化参数，不覆盖原生编译定义
           make -j$(nproc) -f makefile.libretro \
             platform=unix \
             CC=arm-linux-gnueabihf-gcc \
             CXX=arm-linux-gnueabihf-g++ \
             AR=arm-linux-gnueabihf-ar \
             STRIP=arm-linux-gnueabihf-strip \
-            EXTRA_CFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
-            EXTRA_CXXFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon -O2 -ffast-math" \
+            EXTRA_CFLAGS="-march=armv7-a -mtune=cortex-a9 -mfloat-abi=hard -mfpu=neon -O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
+            EXTRA_CXXFLAGS="-march=armv7-a -mtune=cortex-a9 -mfloat-abi=hard -mfpu=neon -O2 -ffast-math -fPIC -Wl,--hash-style=gnu" \
             EXTRA_LDFLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon"
 
-      - name: 整理产物
+      - name: 裁剪核心体积并校验
         run: |
-          ls -lh *.so
-          if [ -f fb_alpha_libretro.so ]; then
-            cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon.so
-          fi
+          # 裁剪调试符号，大幅减小体积
+          arm-linux-gnueabihf-strip fb_alpha_libretro.so
+          
+          # 输出架构与依赖版本校验
+          echo "=== 架构信息 ==="
+          file fb_alpha_libretro.so
+          echo "=== GLIBC依赖版本 ==="
+          arm-linux-gnueabihf-readelf -V fb_alpha_libretro.so | grep GLIBC | sort -u
+          
+          # 复制带标识的版本
+          cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon-sx05re.so
 
       - name: 上传编译产物
         uses: actions/upload-artifact@v4
         with:
-          name: fbalpha2019-armv7hf-neon
-          path: "*.so"
+          name: fbalpha2019-armv7hf-sx05re
+          path: |
+            fb_alpha_libretro.so
+            fb_alpha_libretro.armv7hf-neon-sx05re.so
 
       - name: 打标签自动发布 Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: fb_alpha_libretro.armv7hf-neon.so
+          files: fb_alpha_libretro.armv7hf-neon-sx05re.so
