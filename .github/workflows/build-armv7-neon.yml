@@ -15,29 +15,25 @@ permissions:
 
 jobs:
   build-armv7:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: 拉取源码
-        uses: actions/checkout@v5 # 升级到v5，消除Node20警告
+        uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: 启用ARM多架构 + 安装交叉编译工具链
+      - name: 安装 ARM 交叉编译工具链
         run: |
-          sudo dpkg --add-architecture armhf
           sudo apt-get update
           sudo apt-get install -y build-essential git
-          # ARMv7 硬浮点交叉编译器
+          # 仅安装交叉编译器，不添加多架构、不安装ARM系统库
           sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
-          # ARM架构依赖库
-          sudo apt-get install -y zlib1g-dev:armhf
 
       - name: 编译 armv7-hf-neon 核心
         run: |
-          # 必须指定libretro构建文件做清理
           make clean -f makefile.libretro
           
-          # 用EXTRA_CFLAGS追加优化参数，不覆盖原生CFLAGS，避免丢失编译定义
+          # 用EXTRA_*追加优化参数，不覆盖原生编译定义
           make -j$(nproc) -f makefile.libretro \
             platform=unix \
             CC=arm-linux-gnueabihf-gcc \
@@ -50,9 +46,7 @@ jobs:
 
       - name: 整理产物
         run: |
-          # 列出所有so文件确认产物名
           ls -lh *.so
-          # 复制带架构标识的版本，默认产物为 fb_alpha_libretro.so
           if [ -f fb_alpha_libretro.so ]; then
             cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon.so
           fi
