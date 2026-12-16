@@ -53,7 +53,7 @@ jobs:
             
       - name: 裁剪体积并校验兼容性
         run: |
-         zig fb_alpha_libretro.so
+         zig build fb_alpha_libretro.so
           
           echo "=== 架构信息 ==="
           file fb_alpha_libretro.so
