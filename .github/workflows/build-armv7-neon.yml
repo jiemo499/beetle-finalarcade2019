@@ -17,9 +17,9 @@ jobs:
   build-armv7:
     runs-on: ubuntu-24.04
     env:
-      # 旧版Linaro工具链，glibc 2.27，完美兼容Sx05RE/LibreELEC 8.x
       TOOLCHAIN_URL: https://releases.linaro.org/components/toolchain/binaries/latest-7/arm-linux-gnueabihf/gcc-linaro-7.5.0-2019.12-x86_64_arm-linux-gnueabihf.tar.xz
-      TOOLCHAIN_DIR: /opt/arm-linux-gnueabihf-linaro7
+      TOOLCHAIN_DIR: /opt/linaro-armhf
+      TOOLCHAIN_FILE: /tmp/linaro-armhf.tar.xz
 
     steps:
       - name: 拉取源码
@@ -27,17 +27,23 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 下载并部署Linaro ARM交叉工具链
+      - name: 下载并部署 Linaro ARM 交叉工具链
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git xz-utils
+          sudo apt-get install -y build-essential git wget xz-utils
           
-          # 下载工具链并解压
-          sudo mkdir -p $TOOLCHAIN_DIR
-          wget -qO- $TOOLCHAIN_URL | sudo tar -xJ --strip-components=1 -C $TOOLCHAIN_DIR
+          # 跟随重定向下载，保存到本地文件，增加重试应对网络波动
+          wget -L --connect-timeout=30 --tries=3 -O "$TOOLCHAIN_FILE" "$TOOLCHAIN_URL"
           
-          # 添加到环境变量
-          echo "$TOOLCHAIN_DIR/bin" >> $GITHUB_PATH
+          # 校验文件格式，避免下载到错误内容
+          file "$TOOLCHAIN_FILE"
+          
+          # 解压到目标目录
+          sudo mkdir -p "$TOOLCHAIN_DIR"
+          sudo tar -xJf "$TOOLCHAIN_FILE" --strip-components=1 -C "$TOOLCHAIN_DIR"
+          
+          # 将工具链加入系统PATH
+          echo "$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
 
       - name: 编译 armv7-hf-neon 核心（适配旧系统）
         run: |
@@ -55,16 +61,13 @@ jobs:
 
       - name: 裁剪核心体积并校验
         run: |
-          # 裁剪调试符号，大幅减小体积
           arm-linux-gnueabihf-strip fb_alpha_libretro.so
           
-          # 输出架构与依赖版本校验
           echo "=== 架构信息 ==="
           file fb_alpha_libretro.so
-          echo "=== GLIBC依赖版本 ==="
+          echo "=== GLIBC 依赖版本 ==="
           arm-linux-gnueabihf-readelf -V fb_alpha_libretro.so | grep GLIBC | sort -u
           
-          # 复制带标识的版本
           cp fb_alpha_libretro.so fb_alpha_libretro.armv7hf-neon-sx05re.so
 
       - name: 上传编译产物
